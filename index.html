@@ -34,7 +34,10 @@ aside{overflow:auto;display:flex;flex-direction:column;gap:10px;min-height:0}
 #badge{position:absolute;left:8px;top:8px;background:#0f172a;color:#fff;border-radius:20px;padding:3px 10px;font-size:12px;pointer-events:none}
 #slider{flex:1;min-width:60px;padding:0}
 #rots{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
-#rots button{min-height:46px;font-size:18px;font-weight:700}
+#rots button{min-height:50px;font-size:18px;font-weight:700;padding:2px}
+.dots{display:flex;justify-content:center;gap:4px;margin-top:2px}
+.dots i{width:8px;height:8px;border-radius:50%;background:#cbd5e1;border:1px solid #fff}
+.dots i.full{background:#10b981}.dots i.part{background:#f59e0b}
 textarea{width:100%;padding:8px;min-height:130px;resize:vertical}
 .prow{display:grid;grid-template-columns:52px minmax(0,1fr) 84px 36px;gap:5px}
 .prow input,.prow select,.prow button{padding:0 6px}
@@ -78,11 +81,12 @@ textarea{width:100%;padding:8px;min-height:130px;resize:vertical}
 </div>
 <main id="board">
   <aside>
-    <div class="card"><span class="mute">轮转</span><div id="rots"></div></div>
+    <div class="card"><span class="mute">轮转</span><div id="rots"></div><span class="mute">圆点依序：接发球、发球、进攻、防守。绿色 = 弄好，黄色 = 防守只弄了一部分。</span></div>
     <div class="card">
       <span class="mute">阵型</span>
       <div id="phases" style="display:grid;grid-template-columns:1fr 1fr;gap:6px"></div>
       <div id="atk" hidden><span class="mute">对方从几号位进攻（也可点对方球员）</span><div class="grid3" id="atkBtns"></div></div>
+      <div class="row fill"><button id="markDone"></button></div>
       <div class="row fill"><button id="view"></button></div>
       <div class="row fill"><button id="undoMove">撤销移动</button><button id="reset">恢复默认</button></div>
     </div>
@@ -100,6 +104,6 @@ textarea{width:100%;padding:8px;min-height:130px;resize:vertical}
 </main>
 <script src="config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script src="app.js?v=7"></script>
+<script src="app.js?v=8"></script>
 </body>
 </html>

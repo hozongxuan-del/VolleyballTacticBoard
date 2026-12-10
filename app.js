@@ -413,6 +413,10 @@ async function restoreFile(e){           // 在主页：整份备份还原，或
     }
   }catch(x){status('导入失败：文件格式不对')}
 }
+function doneCount(rot,phase){      // 0 = 未弄，1 = 全部弄好，中间 = 部分（防守有 6 种）
+  if(phase!=='def')return data.forms[fkey(rot,phase)]?1:0;
+  return [1,2,3,4,5,6].filter(n=>data.forms[fkey(rot,'def',n)]).length/6;
+}
 function render(){
   const home=!data;
   $('home').hidden=!home;$('board').hidden=home;$('back').hidden=home;$('rename').hidden=home;$('backup').hidden=$('restore').hidden=!home;
@@ -421,11 +425,19 @@ function render(){
   renderScore();
   if(home)return renderHome();
   const rots=$('rots');rots.textContent='';
-  for(let r=1;r<=6;r++)rots.append(btn(r,()=>go(()=>ui.rot=r),ui.rot===r?'on':''));
+  for(let r=1;r<=6;r++){
+    const marks=Object.keys(PHASES).map(k=>doneCount(r,k)), all=marks.every((n,i)=>n===1);
+    const b=btn('',()=>go(()=>ui.rot=r),ui.rot===r?'on':'');
+    const dots=h('div',{className:'dots'});marks.forEach(n=>dots.append(h('i',{className:n===1?'full':n?'part':''})));
+    b.append(all?r+' ✓':String(r),dots);
+    b.title=Object.values(PHASES).map((v,i)=>v+(marks[i]===1?' 已弄好':marks[i]?' 部分':' 未弄')).join('，');
+    rots.append(b);
+  }
   const ph=$('phases');ph.textContent='';
-  Object.entries(PHASES).forEach(([k,v])=>ph.append(btn(v,()=>go(()=>ui.phase=k),ui.phase===k?'on':'')));
+  Object.entries(PHASES).forEach(([k,v])=>ph.append(btn(doneCount(ui.rot,k)===1?v+' ✓':v,()=>go(()=>ui.phase=k),ui.phase===k?'on':'')));
   $('atk').hidden=ui.phase!=='def';const a=$('atkBtns');a.textContent='';
-  [4,3,2,5,6,1].forEach(n=>a.append(btn(n+' 号位',()=>go(()=>ui.atk=n),ui.atk===n?'on':'')));
+  [4,3,2,5,6,1].forEach(n=>a.append(btn(n+' 号位'+(data.forms[fkey(ui.rot,'def',n)]?' ✓':''),()=>go(()=>ui.atk=n),ui.atk===n?'on':'')));
+  const ok=!!data.forms[fkey()];$('markDone').textContent=ok?'✓ 这个阵型已弄好':'标记这个阵型完成';$('markDone').disabled=ok||!canEdit;
   const s=steps();t=Math.min(t,s.length-1);$('slider').max=s.length-1;$('slider').value=t;
   $('view').textContent=ui.full?'只看我方半场':'看全场';
   $('pen').className=ui.pen?'on':'';
@@ -436,6 +448,7 @@ function render(){
   $('badge').textContent=`轮转 ${ui.rot} · ${PHASES[ui.phase]} · 第 ${Math.round(t)+1}/${s.length} 步`;
   draw();renderPanel();
 }
+$('markDone').onclick=()=>{moves.push([fkey(),null]);editSteps();changed()};
 $('view').onclick=()=>{ui.full=!ui.full;render()};
 $('pen').onclick=()=>{ui.pen=!ui.pen;render()};
 $('clearInk').onclick=()=>ink.textContent='';
