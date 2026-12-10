@@ -187,11 +187,11 @@ function draw(){
     if(s===off||(s==='L'&&off===null))return;
     const pl=player(s)||{num:'?',name:'',role:'OH'},xy=f.p[s];if(!xy)return;
     const g=el('g',{'data-slot':s,transform:`translate(${xy})`},tokens);
-    el('circle',{r:.65,fill:ROLES[pl.role][1],stroke:'#fff','stroke-width':.11},g);
-    text(g,pl.num,{y:.22,'font-size':.62,'font-weight':800,fill:pl.role==='L'?'#0f172a':'#fff'});
-    el('circle',{cx:-.52,cy:-.5,r:.27,fill:'#0f172a',stroke:'#fff','stroke-width':.04},g);
-    text(g,posOf(s==='L'?off:s,ui.rot),{x:-.52,y:-.39,'font-size':.32,'font-weight':700,fill:'#fff'});
-    if(pl.name){text(g,pl.name,{y:1.12,'font-size':.4,'font-weight':600,fill:'#0f172a',stroke:'#fff','stroke-width':.16,'stroke-linejoin':'round','paint-order':'stroke'})}
+    el('circle',{r:.52,fill:ROLES[pl.role][1],stroke:'#fff','stroke-width':.07},g);
+    text(g,pl.num,{y:.16,'font-size':.45,'font-weight':600,fill:pl.role==='L'?'#0f172a':'#fff'});
+    el('circle',{cx:-.42,cy:-.4,r:.21,fill:'#0f172a',stroke:'#fff','stroke-width':.04},g);
+    text(g,posOf(s==='L'?off:s,ui.rot),{x:-.42,y:-.31,'font-size':.26,fill:'#fff'});
+    if(pl.name)text(g,pl.name,{y:.9,'font-size':.32,fill:'#0f172a'});
   });
   ballG.setAttribute('transform',`translate(${f.ball})`);
 }
