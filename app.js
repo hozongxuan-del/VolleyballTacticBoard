@@ -146,9 +146,15 @@ async function sync(){
   $('login').hidden=false;$('login').textContent=session?'登出':'教练登录';
   try{
     const row=await remote();
-    if(canEdit&&meta.dirty){if(row.version===meta.version)await push();else conflict()}
-    else adopt(row);
-    status(canEdit?'已同步':session?'此账号没有编辑权限':'只看模式');
+    const mine=root.teams.length>0;
+    if(!row.version){                       // 云端还是空的：绝不盖掉本机资料
+      if(canEdit&&mine){meta.version=0;meta.dirty=true;await push()}
+      else status(canEdit?'已连上云端':mine?'请登录后上传本机资料':'云端还没有资料')
+    }else if(mine&&meta.dirty){             // 本机有还没上传的改动
+      if(!canEdit)status('本机资料未上传，请教练登录');
+      else if(row.version===meta.version)await push();
+      else conflict();
+    }else{adopt(row);status(canEdit?'已同步':session?'此账号没有编辑权限':'只看模式')}
   }catch(e){status('连不上云端，显示本机资料')}
   render();
 }
