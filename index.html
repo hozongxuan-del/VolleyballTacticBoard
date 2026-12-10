@@ -7,6 +7,7 @@
 <style>
 :root{--bg:#eef2f7;--panel:#fff;--soft:#eef1f6;--line:#d9dfe9;--fg:#0f172a;--mute:#64748b;--accent:#2563eb;--good:#059669;--bad:#e11d48;color-scheme:light}
 *{box-sizing:border-box}
+[hidden]{display:none!important}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--fg);font:14px system-ui,"PingFang SC","Microsoft YaHei",sans-serif}
 button,select,input,textarea{font:inherit;color:var(--fg);background:var(--soft);border:1px solid var(--line);border-radius:8px;min-height:36px;padding:0 10px;min-width:0}
@@ -45,7 +46,19 @@ textarea{width:100%;padding:8px;min-height:130px;resize:vertical}
 .stat.worst{border-color:var(--bad)}
 .log{display:grid;grid-template-columns:34px 48px minmax(0,1fr) auto;gap:6px;background:var(--soft);border-radius:8px;padding:6px 8px;font-variant-numeric:tabular-nums}
 #banner{background:#fef3c7;border:1px solid #f59e0b;border-radius:8px;padding:8px}
+#home{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:10px;padding:10px 16px;align-items:start}
+.head{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.list{display:flex;flex-direction:column;gap:8px}
+.item{display:flex;gap:8px;align-items:center;background:var(--soft);border:1px solid var(--line);border-radius:12px;padding:10px}
+.item>:first-child{flex:1;min-width:0}
+.open{display:flex;gap:12px;align-items:center;text-align:left;background:none;border:0;padding:0}
+.sets{background:var(--panel);border-radius:8px;padding:6px 12px;text-align:center;font-size:20px}
+.pill{font-size:11px;border-radius:10px;padding:1px 8px;background:var(--line)}
+.pill.live{background:var(--good);color:#fff}
+.prog{display:grid;grid-template-columns:60px minmax(0,1fr) 38px;gap:6px;align-items:center}
+.prog progress{width:100%;height:8px;accent-color:var(--good)}
 @media (max-width:900px){
+  #home{grid-template-columns:minmax(0,1fr)}
   html,body{height:auto}
   main{display:flex;flex-direction:column;height:auto;padding:8px 16px}
   #stage{order:-1;height:68vh}
@@ -55,11 +68,15 @@ textarea{width:100%;padding:8px;min-height:130px;resize:vertical}
 </head>
 <body>
 <header>
-  <div class="row"><strong id="team" style="font-size:16px"></strong><button id="rename">改队名</button></div>
+  <div class="row"><button id="back">‹ 主页</button><strong id="team" style="font-size:16px"></strong><button id="rename">改队名</button></div>
   <div id="score"></div>
-  <div class="row"><span class="mute" id="sync"></span><button id="login" hidden>登录</button></div>
+  <div class="row"><span class="mute" id="sync"></span><button id="login" hidden>登录</button><button id="backup">导出备份</button><button id="restore">还原 / 导入</button><input type="file" id="restoreInput" accept=".json" hidden></div>
 </header>
-<main>
+<div id="home">
+  <section class="card"><div class="head"><strong>对局记录 <span class="mute" id="matchCount"></span></strong><button id="newMatch" class="on">＋ 新对局</button></div><div class="list" id="matchList"></div></section>
+  <section class="card"><div class="head"><strong>队伍与队形 <span class="mute" id="teamCount"></span></strong><button id="newTeam">＋ 新队伍</button></div><div class="list" id="teamList"></div></section>
+</div>
+<main id="board">
   <aside>
     <div class="card"><span class="mute">轮转</span><div id="rots"></div></div>
     <div class="card">
@@ -83,6 +100,6 @@ textarea{width:100%;padding:8px;min-height:130px;resize:vertical}
 </main>
 <script src="config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script src="app.js"></script>
+<script src="app.js?v=4"></script>
 </body>
 </html>

@@ -7,15 +7,23 @@ const SLOTS=['0','1','2','3','4','5','L'];
 const uid=()=>Math.random().toString(36).slice(2,9);
 const clone=o=>JSON.parse(JSON.stringify(o));
 
-function fresh(){
+function freshTeam(name='我的球队'){
   const roles=['S','MB','OH','OP','MB','OH','L'];
   const players=roles.map((role,i)=>({id:'p'+i,num:String(i+1),name:'球员'+(i+1),role}));
   const lineup={};SLOTS.forEach((s,i)=>lineup[s]=players[i].id);
-  return {team:'我的球队',players,lineup,forms:{},notes:{},match:null,history:[]};
+  return {id:uid(),team:name,players,lineup,forms:{},notes:{}};
 }
-let data=fresh(), meta={version:0,dirty:false};
-try{const s=JSON.parse(localStorage.getItem(KEY));if(s){Object.assign(data,s.data);Object.assign(meta,s.meta)}}catch(e){}
-const ui={rot:1,phase:'recv',atk:4,full:false,tab:'场上',setView:null,pen:false,openHist:null};
+const oneTeam=d=>{const t=freshTeam();for(const k of ['team','players','lineup','forms','notes'])if(d[k])t[k]=d[k];return t};
+function migrate(d){                      // 兼容上一版（单一球队）的资料
+  if(d?.teams)return {teams:d.teams,matches:d.matches||[]};
+  if(!d?.players)return {teams:[],matches:[]};
+  const tm=oneTeam(d), old=(d.history||[]).map(m=>({...m,teamId:tm.id,done:true}));
+  if(d.match)old.unshift({...d.match,teamId:tm.id});
+  return {teams:[tm],matches:old};
+}
+let root=migrate(null), meta={version:0,dirty:false}, data=null, match=null;   // data = 当前球队
+try{const s=JSON.parse(localStorage.getItem(KEY));if(s){root=migrate(s.data);Object.assign(meta,s.meta)}}catch(e){}
+const ui={rot:1,phase:'recv',atk:4,full:false,tab:'场上',setView:null,pen:false};
 let t=0,anim=0,drag=null,moves=[],cloud=null,canEdit=true,saveTimer=0,saving=false;
 
 /* ---------- 站位 ---------- */
@@ -92,18 +100,18 @@ const target=(m,i)=>i===m.bestOf-1?15:25;
 function winner(m,i){const r=replay(m.sets[i]),T=target(m,i);
   if(Math.max(r.us,r.them)>=T&&Math.abs(r.us-r.them)>=2)return r.us>r.them?'us':'them';return null}
 const setsWon=m=>m.sets.reduce((a,_,i)=>{const w=m.sets[i].closed||winner(m,i);if(w)a[w]++;return a},{us:0,them:0});
-const curSet=()=>data.match.sets[data.match.sets.length-1];
+const curSet=()=>match.sets[match.sets.length-1];
 const matchOver=m=>Math.max(...Object.values(setsWon(m)))>m.bestOf/2;
 function follow(){ // 阵型跟着发球方走
-  if(!data.match)return;const r=replay(curSet());ui.rot=r.rot;ui.phase=r.serve==='us'?'serve':'recv';t=0;moves=[];
+  if(!match||match.done)return;const r=replay(curSet());ui.rot=r.rot;ui.phase=r.serve==='us'?'serve':'recv';t=0;moves=[];
 }
-function addPoint(w){if(winner(data.match,data.match.sets.length-1))return;curSet().points.push({w});ui.setView=null;follow();changed()}
-function undoPoint(){const s=data.match.sets;
+function addPoint(w){if(winner(match,match.sets.length-1))return;curSet().points.push({w});ui.setView=null;follow();changed()}
+function undoPoint(){const s=match.sets;
   if(!curSet().points.length&&s.length>1)s.pop();else curSet().points.pop();
   delete curSet().closed;ui.setView=null;follow();changed()}
 
 /* ---------- 保存与云端 ---------- */
-function store(){try{localStorage.setItem(KEY,JSON.stringify({data,meta}))}catch(e){status('这台设备无法保存')}}
+function store(){try{localStorage.setItem(KEY,JSON.stringify({data:root,meta}))}catch(e){status('这台设备无法保存')}}
 function changed(redraw=true){
   if(!canEdit)return;
   meta.dirty=true;store();
@@ -114,17 +122,17 @@ const status=s=>$('sync').textContent=s;
 async function push(){
   if(!cloud||!canEdit||!meta.dirty)return;
   if(saving){saveTimer=setTimeout(push,800);return}
-  saving=true;const sent=JSON.stringify(data);
+  saving=true;const sent=JSON.stringify(root);
   try{
     const {data:rows,error}=await cloud.from('boards').update({data:JSON.parse(sent),version:meta.version+1}).eq('id','main').eq('version',meta.version).select('version');
     if(error)status('同步失败，资料已存本机');
     else if(!rows.length)conflict();
-    else{meta.version++;meta.dirty=JSON.stringify(data)!==sent;store();status('已同步');if(meta.dirty)saveTimer=setTimeout(push,800)}
+    else{meta.version++;meta.dirty=JSON.stringify(root)!==sent;store();status('已同步');if(meta.dirty)saveTimer=setTimeout(push,800)}
   }catch(e){status('离线，资料已存本机')}
   saving=false;
 }
 async function remote(){const {data:row,error}=await cloud.from('boards').select('data,version').eq('id','main').single();if(error)throw error;return row}
-function adopt(row){data=Object.assign(fresh(),row.version?row.data:{});meta={version:row.version,dirty:false};store();follow();render();status('已同步')}
+function adopt(row){root=migrate(row.version?row.data:null);meta={version:row.version,dirty:false};store();route();status('已同步')}
 function conflict(){
   const b=$('banner');b.hidden=false;b.textContent='云端有别的设备改过的资料。要用哪一份？ ';
   const mk=(label,fn)=>{const x=h('button',{textContent:label,onclick:async()=>{b.hidden=true;await fn()}});b.append(x)};
@@ -217,9 +225,14 @@ function go(fn){stop();fn();t=0;ink.textContent='';render()}
 /* ---------- 界面 ---------- */
 const btn=(label,onclick,cls='',disabled=false)=>h('button',{textContent:label,onclick,className:cls,disabled});
 function renderScore(){
-  const box=$('score');box.textContent='';const m=data.match;
-  if(!m){box.append(btn('开始对局',newMatch,'on big',!canEdit));return}
-  const i=m.sets.length-1,r=replay(curSet()),won=winner(m,i)||curSet().closed,sw=setsWon(m);
+  const box=$('score');box.textContent='';const m=match;
+  if(!m)return;
+  const sw=setsWon(m);
+  if(m.done){
+    box.append(h('strong',{textContent:`已结束 · 局分 ${sw.us}:${sw.them}`}),btn('继续比赛',()=>{m.done=false;follow();changed()},'',!canEdit),btn('导出 CSV',()=>download(`match-${m.date}.csv`,csv(m))));
+    return;
+  }
+  const i=m.sets.length-1,r=replay(curSet()),won=winner(m,i)||curSet().closed;
   const side=(label,n,serving)=>h('div',{},h('div',{className:'mute',textContent:label+(serving?' 🏐':'')}),h('div',{className:'num',textContent:n}));
   box.append(side('我方',r.us,r.serve==='us'),btn('我方 +1',()=>addPoint('us'),'us big',!!won||!canEdit),
     h('div',{className:'mute',style:'text-align:center'},`第${i+1}局`,h('br'),`局分 ${sw.us}:${sw.them}`),
@@ -234,7 +247,7 @@ function renderScore(){
     box.append(tag,who);
   }
   if(won&&!matchOver(m))box.append(btn('下一局',nextSet,'on',!canEdit));
-  box.append(btn(matchOver(m)?'保存比赛':'结束比赛',e=>confirmTap(e.target,finishMatch),matchOver(m)?'on':'',!canEdit));
+  box.append(btn('结束比赛',e=>confirmTap(e.target,finishMatch),matchOver(m)?'on':'',!canEdit));
 }
 function confirmTap(b,fn){if(b.dataset.sure)return fn();b.dataset.sure=1;b.textContent='再按一次确定';setTimeout(()=>{if(b.isConnected)render()},3000)}
 function ask(title,fields,done){
@@ -248,13 +261,53 @@ function ask(title,fields,done){
   d.onclose=()=>{const v=inputs.map(i=>i.value),yes=d.returnValue==='ok';d.remove();if(yes)done(v)};d.showModal();
 }
 const rotOpts=[1,2,3,4,5,6].map(n=>[n,'轮转 '+n]), serveOpts=[['us','我方先发'],['them','对方先发']];
-function newMatch(){ask('开始对局',[['对手',''],['赛制','5',[['3','三局两胜'],['5','五局三胜'],['1','只打一局']]],['开局轮转','1',rotOpts],['谁先发球','us',serveOpts]],([opp,bo,rot,serve])=>{
-  data.match={id:uid(),opp:opp.trim(),date:new Date().toLocaleDateString('en-CA'),bestOf:+bo,sets:[{start:{rot:+rot,serve},points:[]}]};
-  ui.tab='分析';ui.setView=null;follow();changed()})}
+function newMatch(){
+  if(!root.teams.length)return newTeam();
+  ask('新对局',[['我方队伍',root.teams[0].id,root.teams.map(x=>[x.id,x.team])],['对手',''],['赛制','5',[['3','三局两胜'],['5','五局三胜'],['1','只打一局']]],['开局轮转','1',rotOpts],['谁先发球','us',serveOpts]],([teamId,opp,bo,rot,serve])=>{
+    const m={id:uid(),teamId,opp:opp.trim(),date:new Date().toLocaleDateString('en-CA'),bestOf:+bo,done:false,sets:[{start:{rot:+rot,serve},points:[]}]};
+    root.matches.unshift(m);changed(false);location.hash='match-'+m.id})}
 function nextSet(){ask('下一局',[['开局轮转','1',rotOpts],['谁先发球','us',serveOpts]],([rot,serve])=>{
-  data.match.sets.push({start:{rot:+rot,serve},points:[]});ui.setView=null;follow();changed()})}
-function finishMatch(){const m=data.match;
-  if(m.sets.some(s=>s.points.length))data.history.unshift(m);data.match=null;ui.tab='历史';ui.setView=null;changed()}
+  match.sets.push({start:{rot:+rot,serve},points:[]});ui.setView=null;follow();changed()})}
+function finishMatch(){match.done=true;ui.tab='分析';ui.setView='all';changed()}
+function newTeam(){ask('新队伍',[['队名','']],([name])=>{
+  const tm=freshTeam(name.trim()||'新队伍');root.teams.push(tm);changed(false);location.hash='team-'+tm.id})}
+
+function renderHome(){
+  const ml=$('matchList'),tl=$('teamList');ml.textContent='';tl.textContent='';
+  $('matchCount').textContent=root.matches.length;$('teamCount').textContent=root.teams.length;
+  $('newMatch').disabled=$('newTeam').disabled=!canEdit;
+  if(!root.matches.length)ml.append(h('span',{className:'mute',textContent:root.teams.length?'还没有对局，按「＋ 新对局」开始记分。':'先在右边建一支队伍，再开对局。'}));
+  root.matches.forEach(m=>{
+    const tm=root.teams.find(x=>x.id===m.teamId),sw=setsWon(m);
+    const line=h('div',{className:'mute'},m.date);
+    m.sets.forEach(s=>{const r=replay(s);if(s.points.length)line.append(' · ',h('span',{className:r.us>=r.them?'good':'bad',textContent:`${r.us}:${r.them}`}))});
+    ml.append(h('div',{className:'item'},
+      h('button',{className:'open',onclick:()=>location.hash='match-'+m.id},
+        h('div',{className:'sets'},h('b',{textContent:`${sw.us}:${sw.them}`}),h('div',{className:'mute',textContent:'局分'})),
+        h('div',{},h('div',{},h('b',{textContent:tm?.team||'?'}),' vs ',h('b',{textContent:m.opp||'对手'}),' ',h('span',{className:'pill'+(m.done?'':' live'),textContent:m.done?'已结束':'进行中'})),line)),
+      btn('删除',e=>confirmTap(e.target,()=>{root.matches=root.matches.filter(x=>x!==m);changed()}),'',!canEdit)));
+  });
+  root.teams.forEach(tm=>{
+    const info=h('div',{},h('b',{textContent:tm.team}),h('div',{className:'mute',textContent:`${tm.players.length} 名球员`}));
+    for(const [ph,label] of Object.entries(PHASES)){
+      const keys=[];for(let r=1;r<=6;r++){if(ph==='def')for(let n=1;n<=6;n++)keys.push(`${r}-def-${n}`);else keys.push(`${r}-${ph}`)}
+      const done=keys.filter(k=>tm.forms[k]).length, bar=h('progress',{max:keys.length,value:done});
+      info.append(h('div',{className:'prog mute'},label,bar,`${done}/${keys.length}`));
+    }
+    const used=root.matches.some(m=>m.teamId===tm.id);
+    const del=btn('删除',e=>{if(used)return status('这队还有对局记录，先删掉对局');confirmTap(e.target,()=>{root.teams=root.teams.filter(x=>x!==tm);changed()})},'',!canEdit);
+    tl.append(h('div',{className:'item'},info,h('div',{style:'display:flex;flex-direction:column;gap:6px'},btn('编辑阵型',()=>location.hash='team-'+tm.id),del)));
+  });
+}
+function route(reset){
+  const [,kind,id]=location.hash.match(/^#(team|match)-(\w+)$/)||[];
+  match=kind==='match'?root.matches.find(m=>m.id===id)||null:null;
+  data=root.teams.find(x=>x.id===(match?match.teamId:kind==='team'?id:null))||null;
+  if(!data)match=null;
+  if(reset){stop();Object.assign(ui,{rot:1,phase:'recv',atk:4,full:false,setView:null,pen:false,tab:match?'分析':'场上'});t=0;moves=[];ink.textContent='';
+    if(match?.done)ui.setView='all';else follow()}
+  render();
+}
 
 function stats(m,which){
   const sets=which==='all'?m.sets:[m.sets[which]], log=sets.flatMap(s=>replay(s).log);
@@ -288,7 +341,7 @@ function renderStats(box,m){
 }
 function renderPanel(){
   const tabs=$('tabs');tabs.textContent='';
-  ['场上','名单','一览','分析','历史'].forEach(x=>tabs.append(btn(x,()=>{ui.tab=x;render()},ui.tab===x?'on':'')));
+  (match?['场上','名单','一览','分析']:['场上','名单','一览']).forEach(x=>tabs.append(btn(x,()=>{ui.tab=x;render()},ui.tab===x?'on':'')));
   const box=$('panel');box.textContent='';
   if(ui.tab==='场上'){
     box.append(h('span',{className:'mute',textContent:'按轮转 1 的站位选人。比赛中换人也在这里改。'}));
@@ -309,7 +362,7 @@ function renderPanel(){
     });
     const file=h('input',{type:'file',accept:'.json',hidden:true,onchange:importFile});
     box.append(btn('＋ 添加球员',()=>{data.players.push({id:uid(),num:'',name:'',role:'OH'});changed()},'',!canEdit),
-      h('div',{className:'row fill'},btn('导出备份',()=>download('volleyball-backup.json',JSON.stringify(data))),btn('导入',()=>file.click(),'',!canEdit)),file);
+      btn('导入名单文件',()=>file.click(),'',!canEdit),file);
   }else if(ui.tab==='一览'){
     box.append(h('span',{className:'mute',textContent:`6 个轮转的${PHASES[ui.phase]}阵型${ui.phase==='def'?`（对方 ${ui.atk} 号位进攻）`:''}。点一个过去编辑。`}));
     const g=h('div',{className:'grid3'});
@@ -322,18 +375,7 @@ function renderPanel(){
       b.append(s,`轮转 ${r}`,h('div',{style:'font-size:11px',textContent:data.forms[fkey(r)]?'已摆':'默认'}));g.append(b);
     }
     box.append(g);
-  }else if(ui.tab==='分析'){
-    if(data.match)renderStats(box,data.match);else box.append(h('span',{className:'mute',textContent:'按上面的「开始对局」，记分后这里会出现分析。'}));
-  }else{
-    if(!data.history.length)box.append(h('span',{className:'mute',textContent:'结束的比赛会存在这里。'}));
-    data.history.forEach(m=>{
-      const sw=setsWon(m),open=ui.openHist===m.id;
-      box.append(btn(`${m.date} vs ${m.opp||'对方'}　${sw.us}:${sw.them}`,()=>{ui.openHist=open?null:m.id;ui.setView='all';render()},open?'on':''));
-      if(open){renderStats(box,m);box.append(h('div',{className:'row fill'},
-        btn('导出 CSV',()=>download(`match-${m.date}.csv`,csv(m))),
-        btn('删除这场',e=>confirmTap(e.target,()=>{data.history=data.history.filter(x=>x!==m);changed()}),'',!canEdit)))}
-    });
-  }
+  }else if(match)renderStats(box,match);
 }
 function confirmDel(b,p){confirmTap(b,()=>{data.players=data.players.filter(x=>x!==p);changed()})}
 function csv(m){
@@ -344,16 +386,34 @@ function csv(m){
 }
 function download(name,body){const a=h('a',{href:URL.createObjectURL(new Blob([body])),download:name});a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
   navigator.clipboard?.writeText(body).catch(()=>{})}
-async function importFile(e){
+async function readJson(e){const f=e.target.files[0];e.target.value='';return JSON.parse(await f.text())}
+const validTeam=d=>Array.isArray(d.players)&&d.players.every(p=>p.id&&ROLES[p.role]);
+async function importFile(e){            // 在队伍页：覆盖这支队的名单
   try{
-    const d=JSON.parse(await e.target.files[0].text());
-    if(d.players&&!d.players.every(p=>p.id&&ROLES[p.role]))throw 0;
-    for(const k of ['team','players','lineup','forms','notes','match','history'])if(k in d)data[k]=d[k];
-    follow();changed();
-  }catch(x){status('导入失败：这不是战术板的备份文件')}
+    const d=await readJson(e);if(!validTeam(d))throw 0;
+    for(const k of ['team','players','lineup','forms','notes'])if(k in d)data[k]=d[k];
+    changed();
+  }catch(x){status('导入失败：这不是名单文件')}
+}
+async function restoreFile(e){           // 在主页：整份备份还原，或把名单文件加成新队伍
+  try{
+    const d=await readJson(e);
+    if(d.teams){
+      if(!d.teams.every(validTeam))throw 0;
+      ask('还原会覆盖目前所有队伍和对局',[],()=>{root=migrate(d);changed()});
+    }else{
+      if(!validTeam(d))throw 0;
+      const m=migrate(d);root.teams.push(...m.teams);root.matches.push(...m.matches);changed();
+    }
+  }catch(x){status('导入失败：文件格式不对')}
 }
 function render(){
-  $('team').textContent=data.team;$('rename').disabled=!canEdit;
+  const home=!data;
+  $('home').hidden=!home;$('board').hidden=home;$('back').hidden=home;$('rename').hidden=home;$('backup').hidden=$('restore').hidden=!home;
+  $('team').textContent=home?'战术板':match?`${data.team} vs ${match.opp||'对手'}`:data.team;
+  $('rename').disabled=!canEdit;$('restore').disabled=!canEdit;
+  renderScore();
+  if(home)return renderHome();
   const rots=$('rots');rots.textContent='';
   for(let r=1;r<=6;r++)rots.append(btn(r,()=>go(()=>ui.rot=r),ui.rot===r?'on':''));
   const ph=$('phases');ph.textContent='';
@@ -368,7 +428,7 @@ function render(){
   $('noteLabel').textContent=`备注 · 轮转 ${ui.rot}`;$('note').disabled=!canEdit;
   if(document.activeElement!==$('note'))$('note').value=data.notes[ui.rot]||'';
   $('badge').textContent=`轮转 ${ui.rot} · ${PHASES[ui.phase]} · 第 ${Math.round(t)+1}/${s.length} 步`;
-  draw();renderScore();renderPanel();
+  draw();renderPanel();
 }
 $('view').onclick=()=>{ui.full=!ui.full;render()};
 $('pen').onclick=()=>{ui.pen=!ui.pen;render()};
@@ -395,7 +455,12 @@ $('login').onclick=async()=>{
     const {error}=await cloud.auth.signInWithPassword({email,password});
     if(error)status('登录失败：'+error.message);else sync()});
 };
-follow();render();
+$('back').onclick=()=>location.hash='';
+$('newMatch').onclick=newMatch;$('newTeam').onclick=newTeam;
+$('backup').onclick=()=>download('volleyball-backup.json',JSON.stringify(root));
+$('restore').onclick=()=>$('restoreInput').click();$('restoreInput').onchange=restoreFile;
+addEventListener('hashchange',()=>route(true));
+route(true);
 const cfg=window.BOARD_CONFIG;
 if(cfg?.url&&cfg?.anonKey&&window.supabase){cloud=window.supabase.createClient(cfg.url,cfg.anonKey);canEdit=false;render();sync()}
 else status(cfg?.url?'云端程序载入失败，只存本机':'只存在这台设备');
