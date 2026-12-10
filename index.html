@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>排球战术板</title>
+<style>
+:root{--bg:#eef2f7;--panel:#fff;--soft:#eef1f6;--line:#d9dfe9;--fg:#0f172a;--mute:#64748b;--accent:#2563eb;--good:#059669;--bad:#e11d48;color-scheme:light}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px system-ui,"PingFang SC","Microsoft YaHei",sans-serif}
+button,select,input,textarea{font:inherit;color:var(--fg);background:var(--soft);border:1px solid var(--line);border-radius:8px;min-height:36px;padding:0 10px;min-width:0}
+button{cursor:pointer}
+button:disabled,input:disabled,select:disabled,textarea:disabled{opacity:.45;cursor:default}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+button.on{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:700}
+button.us{background:var(--good);border-color:var(--good);color:#fff;font-weight:700}
+button.them{background:var(--bad);border-color:var(--bad);color:#fff;font-weight:700}
+.row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.row.fill>*{flex:1}
+.mute{color:var(--mute);font-size:12px}
+.good{color:var(--good)}.bad{color:var(--bad)}
+header{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;background:var(--panel);border-bottom:1px solid var(--line);padding:8px 16px}
+#score{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.num{font-size:32px;font-weight:800;font-variant-numeric:tabular-nums;text-align:center;min-width:44px;line-height:1.1}
+.big{min-height:46px;padding:0 18px;font-size:16px}
+main{display:grid;grid-template-columns:230px minmax(0,1fr) 340px;gap:10px;padding:10px 16px;height:calc(100% - 70px)}
+aside{overflow:auto;display:flex;flex-direction:column;gap:10px;min-height:0}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:8px}
+#stage{display:flex;flex-direction:column;gap:8px;min-height:0;min-width:0}
+#wrap{flex:1;min-height:0;background:#2f6db5;border-radius:12px;position:relative}
+#wrap svg{width:100%;height:100%;display:block;touch-action:none;user-select:none;-webkit-user-select:none}
+#badge{position:absolute;left:8px;top:8px;background:#0f172a;color:#fff;border-radius:20px;padding:3px 10px;font-size:12px;pointer-events:none}
+#slider{flex:1;min-width:60px;padding:0}
+#rots{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+#rots button{min-height:46px;font-size:18px;font-weight:700}
+textarea{width:100%;padding:8px;min-height:130px;resize:vertical}
+.prow{display:grid;grid-template-columns:52px minmax(0,1fr) 84px 36px;gap:5px}
+.prow input,.prow select,.prow button{padding:0 6px}
+.slot{display:grid;grid-template-columns:70px minmax(0,1fr);gap:6px;align-items:center}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.thumb{padding:4px;height:auto;display:block}
+.thumb svg{width:100%;display:block;background:#e57c38;border-radius:4px}
+.stat{border:1px solid var(--line);border-radius:8px;text-align:center;padding:4px;font-variant-numeric:tabular-nums}
+.stat.worst{border-color:var(--bad)}
+.log{display:grid;grid-template-columns:34px 48px minmax(0,1fr) auto;gap:6px;background:var(--soft);border-radius:8px;padding:6px 8px;font-variant-numeric:tabular-nums}
+#banner{background:#fef3c7;border:1px solid #f59e0b;border-radius:8px;padding:8px}
+@media (max-width:900px){
+  html,body{height:auto}
+  main{display:flex;flex-direction:column;height:auto;padding:8px 16px}
+  #stage{order:-1;height:68vh}
+  aside{overflow:visible}
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="row"><strong id="team" style="font-size:16px"></strong><button id="rename">改队名</button></div>
+  <div id="score"></div>
+  <div class="row"><span class="mute" id="sync"></span><button id="login" hidden>登录</button></div>
+</header>
+<main>
+  <aside>
+    <div class="card"><span class="mute">轮转</span><div id="rots"></div></div>
+    <div class="card">
+      <span class="mute">阵型</span>
+      <div id="phases" style="display:grid;grid-template-columns:1fr 1fr;gap:6px"></div>
+      <div id="atk" hidden><span class="mute">对方从几号位进攻（也可点对方球员）</span><div class="grid3" id="atkBtns"></div></div>
+      <div class="row fill"><button id="view"></button></div>
+      <div class="row fill"><button id="undoMove">撤销移动</button><button id="reset">恢复默认</button></div>
+    </div>
+    <div class="card"><span class="mute">画跑位</span><div class="row fill"><button id="pen">画笔</button><button id="clearInk">清除</button></div></div>
+    <div class="card"><span class="mute" id="noteLabel"></span><textarea id="note" placeholder="开球 / 接球 的战术"></textarea></div>
+  </aside>
+  <section id="stage">
+    <div id="banner" hidden></div>
+    <div id="wrap"><svg id="court" aria-label="排球场"></svg><div id="badge"></div></div>
+    <div class="row"><button id="play">▶ 播放</button><input type="range" id="slider" min="0" step="0.01" aria-label="时间轴"><button id="addStep">+步</button><button id="delStep">−步</button></div>
+  </section>
+  <aside>
+    <div class="card"><div class="row fill" id="tabs"></div><div id="panel" style="display:flex;flex-direction:column;gap:8px"></div></div>
+  </aside>
+</main>
+<script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
