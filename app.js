@@ -24,7 +24,7 @@ function migrate(d){                      // 兼容上一版（单一球队）�
 let root=migrate(null), meta={version:0,dirty:false}, data=null, match=null;   // data = 当前球队
 try{const s=JSON.parse(localStorage.getItem(KEY));if(s){root=migrate(s.data);Object.assign(meta,s.meta)}}catch(e){}
 const ui={rot:1,phase:'recv',atk:4,full:false,tab:'场上',setView:null,pen:false};
-let t=0,anim=0,drag=null,moves=[],cloud=null,canEdit=true,saveTimer=0,saving=false;
+let paused=null,t=0,anim=0,drag=null,moves=[],cloud=null,canEdit=true,saveTimer=0,saving=false;
 
 /* ---------- 站位 ---------- */
 const posOf=(slot,rot)=>((+slot-(rot-1))%6+6)%6+1;       // slot 0-5 = 轮转1时的 1-6 号位
@@ -440,10 +440,12 @@ $('delStep').onclick=()=>{stop();const s=editSteps();if(s.length<2)return;s.spli
 $('slider').oninput=e=>{stop();t=+e.target.value;draw()};
 $('slider').onchange=()=>{t=Math.round(t);render()};
 $('play').onclick=()=>{
-  if(anim){stop();t=Math.round(t);render();return}
+  if(anim){paused=t;stop();return}
   const n=steps().length-1;if(!n){status('先按「+步」排第二步');return}
-  if(t>=n)t=0;const from=t,t0=performance.now();$('play').textContent='❚❚ 暂停';
-  const tick=now=>{const k=Math.min((now-t0)/((n-from)*1200),1);t=from+(n-from)*k;$('slider').value=t;draw();
+  t=paused!==null&&paused===t?paused:0;paused=null;   // 暂停后继续，否则从第 1 步播
+  const from=t,t0=performance.now();$('play').textContent='❚❚ 暂停';
+  const tick=now=>{const k=Math.max(0,Math.min((now-t0)/((n-from)*1200),1));   // 首帧时间可能早于 t0
+    t=from+(n-from)*k;$('slider').value=t;draw();
     if(k<1)anim=requestAnimationFrame(tick);else{stop();render()}};
   anim=requestAnimationFrame(tick);
 };
