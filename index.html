@@ -38,6 +38,7 @@ aside{overflow:auto;display:flex;flex-direction:column;gap:10px;min-height:0}
 .dots{display:flex;justify-content:center;gap:4px;margin-top:2px}
 .dots i{width:8px;height:8px;border-radius:50%;background:#cbd5e1;border:1px solid #fff}
 .dots i.full{background:#10b981}.dots i.part{background:#f59e0b}
+button.on .dots i:not([class]),button.on .dots i[class=""]{background:transparent;border-color:#93c5fd}
 textarea{width:100%;padding:8px;min-height:130px;resize:vertical}
 .prow{display:grid;grid-template-columns:52px minmax(0,1fr) 84px 36px;gap:5px}
 .prow input,.prow select,.prow button{padding:0 6px}
@@ -48,6 +49,15 @@ textarea{width:100%;padding:8px;min-height:130px;resize:vertical}
 .stat{border:1px solid var(--line);border-radius:8px;text-align:center;padding:4px;font-variant-numeric:tabular-nums}
 .stat.worst{border-color:var(--bad)}
 .log{display:grid;grid-template-columns:34px 48px minmax(0,1fr) auto;gap:6px;background:var(--soft);border-radius:8px;padding:6px 8px;font-variant-numeric:tabular-nums}
+#quick button{min-height:34px;padding:0 8px}
+.log{width:100%;text-align:left;border:0;align-items:center}
+.report{width:min(96vw,1000px);max-height:90vh;border:1px solid var(--line);border-radius:12px;padding:16px}
+.report[open]{display:flex;flex-direction:column;gap:10px}
+.report table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;white-space:nowrap}
+.report th,.report td{border:1px solid var(--line);padding:5px 8px;text-align:center}
+.report th:first-child,.report td:first-child{text-align:left;position:sticky;left:0;background:var(--panel)}
+.report th.g{background:#d1fae5}.report th.b{background:#ffe4e6}
+.report tr.total td{font-weight:700;background:var(--soft)}
 #banner{background:#fef3c7;border:1px solid #f59e0b;border-radius:8px;padding:8px}
 #home{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:10px;padding:10px 16px;align-items:start}
 .head{display:flex;justify-content:space-between;align-items:center;gap:8px}
@@ -95,6 +105,7 @@ textarea{width:100%;padding:8px;min-height:130px;resize:vertical}
   </aside>
   <section id="stage">
     <div id="banner" hidden></div>
+    <div id="quick" class="card" hidden></div>
     <div id="wrap"><svg id="court" aria-label="排球场"></svg><div id="badge"></div></div>
     <div class="row"><button id="play">▶ 播放</button><input type="range" id="slider" min="0" step="0.01" aria-label="时间轴"><button id="addStep">+步</button><button id="delStep">−步</button></div>
   </section>
@@ -104,6 +115,6 @@ textarea{width:100%;padding:8px;min-height:130px;resize:vertical}
 </main>
 <script src="config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script src="app.js?v=8"></script>
+<script src="app.js?v=10"></script>
 </body>
 </html>

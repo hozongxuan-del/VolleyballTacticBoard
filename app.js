@@ -1,7 +1,10 @@
 const KEY='vb-board-v2', $=id=>document.getElementById(id), NS='http://www.w3.org/2000/svg';
 const ROLES={S:['举球','#7c3aed'],OH:['大炮','#2563eb'],MB:['拦中','#15803d'],OP:['举对','#0e7490'],L:['自由人','#facc15']};
 const PHASES={recv:'接发球',serve:'我方发球',attack:'进攻',def:'防守'};
-const TAGS={us:['进攻得分','拦网得分','发球得分','对方失误'],them:['对方进攻','被拦','接发失误','发球失误','进攻失误','其他失误']};
+const TAGS={us:['进攻得分','拦网得分','发球得分','对方失误'],them:['进攻失误','被拦','拦网失误','发球失误','接发失误','传球失误','其他失误','对方进攻']};
+const tagName=t=>t.replace('发球','开球');                      // 资料沿用原名称，画面显示「开球」
+const NO_PLAYER=['对方失误','对方进攻'];                      // 这两种不算在某个球员身上
+const GAIN=TAGS.us.slice(0,3), LOSS=TAGS.them.slice(0,7);     // 报表的栏位
 const BASE={1:[7,6.8],2:[7,1.5],3:[4.5,1.2],4:[2,1.5],5:[2,6.8],6:[4.5,7.4]};
 const SLOTS=['0','1','2','3','4','5','L'];
 const uid=()=>Math.random().toString(36).slice(2,9);
@@ -90,7 +93,7 @@ function editSteps(){const k=fkey();data.forms[k]=steps();return data.forms[k]}
 function replay(set){
   let rot=set.start.rot, serve=set.start.serve, us=0, them=0; const log=[];
   for(const pt of set.points){
-    log.push({...pt,rot,serve,n:log.length+1,us:us+(pt.w==='us'),them:them+(pt.w==='them')});
+    log.push({...pt,src:pt,rot,serve,n:log.length+1,us:us+(pt.w==='us'),them:them+(pt.w==='them')});
     if(pt.w==='us'){us++;if(serve==='them')rot=rot%6+1}else them++;
     serve=pt.w;
   }
@@ -235,7 +238,7 @@ function renderScore(){
   if(!m)return;
   const sw=setsWon(m);
   if(m.done){
-    box.append(h('strong',{textContent:`已结束 · 局分 ${sw.us}:${sw.them}`}),btn('继续比赛',()=>{m.done=false;follow();changed()},'',!canEdit),btn('导出 CSV',()=>download(`match-${m.date}.csv`,csv(m))));
+    box.append(h('strong',{textContent:`已结束 · 局分 ${sw.us}:${sw.them}`}),btn('球员统计',()=>showReport(m),'on'),btn('继续比赛',()=>{m.done=false;follow();changed()},'',!canEdit),btn('导出 CSV',()=>download(`match-${m.date}.csv`,csv(m))));
     return;
   }
   const i=m.sets.length-1,r=replay(curSet()),won=winner(m,i)||curSet().closed;
@@ -244,15 +247,8 @@ function renderScore(){
     h('div',{className:'mute',style:'text-align:center'},`第${i+1}局`,h('br'),`局分 ${sw.us}:${sw.them}`),
     btn('对方 +1',()=>addPoint('them'),'them big',!!won||!canEdit),side(m.opp||'对方',r.them,r.serve==='them'),
     btn('撤销',undoPoint,'',!canEdit||(!curSet().points.length&&i===0)));
-  const last=curSet().points.at(-1);
-  if(last&&canEdit){
-    const tag=h('select',{id:'tag',ariaLabel:'这一分怎么来的',onchange:e=>{last.tag=e.target.value;changed()}},new Option('这分怎么来的？',''));
-    TAGS[last.w].forEach(x=>tag.add(new Option(x,x)));tag.value=last.tag||'';
-    const who=h('select',{id:'who',ariaLabel:'球员',onchange:e=>{last.who=e.target.value;changed()}},new Option(last.w==='us'?'谁得分？':'谁失误？',''));
-    data.players.forEach(p=>who.add(new Option(`${p.num} ${p.name}`,p.id)));who.value=last.who||'';
-    box.append(tag,who);
-  }
   if(won&&!matchOver(m))box.append(btn('下一局',nextSet,'on',!canEdit));
+  box.append(btn('球员统计',()=>showReport(m)));
   box.append(btn('结束比赛',e=>confirmTap(e.target,finishMatch),matchOver(m)?'on':'',!canEdit));
 }
 function confirmTap(b,fn){if(b.dataset.sure)return fn();b.dataset.sure=1;b.textContent='再按一次确定';setTimeout(()=>{if(b.isConnected)render()},3000)}
@@ -274,7 +270,60 @@ function newMatch(){
     root.matches.unshift(m);changed(false);location.hash='match-'+m.id})}
 function nextSet(){ask('下一局',[['开局轮转','1',rotOpts],['谁先发球','us',serveOpts]],([rot,serve])=>{
   match.sets.push({start:{rot:+rot,serve},points:[]});ui.setView=null;follow();changed()})}
-function finishMatch(){match.done=true;ui.tab='分析';ui.setView='all';changed()}
+function finishMatch(){match.done=true;ui.tab='分析';ui.setView='all';changed();showReport(match)}
+
+/* ---------- 每一分的记录 ---------- */
+function renderQuick(){
+  const box=$('quick'),last=match&&!match.done?curSet().points.at(-1):null;
+  box.textContent='';box.hidden=!last||!canEdit;if(box.hidden)return;
+  const tags=h('div',{className:'row'},h('b',{className:last.w==='us'?'good':'bad',textContent:last.w==='us'?'得分':'失分'}));
+  TAGS[last.w].forEach(x=>tags.append(btn(tagName(x),()=>{last.tag=x;if(NO_PLAYER.includes(x))delete last.who;changed()},last.tag===x?'on':'')));
+  box.append(tags);
+  if(NO_PLAYER.includes(last.tag))return;
+  const row=h('div',{className:'row'},h('span',{className:'mute',textContent:'谁'}));
+  const ids=[...new Set([...SLOTS.map(k=>data.lineup[k]),last.who])];
+  ids.map(id=>data.players.find(p=>p.id===id)).filter(Boolean).forEach(p=>row.append(btn(`${p.num} ${p.name}`,()=>{last.who=p.id;changed()},last.who===p.id?'on':'')));
+  box.append(row);
+}
+function editPoint(pt){            // 赛后补记或改错
+  ask('修改这一分',[['原因',pt.tag||'',[['','（未记录）'],...TAGS[pt.w].map(x=>[x,tagName(x)])]],['球员',pt.who||'',[['','（无）'],...data.players.map(p=>[p.id,`${p.num} ${p.name}`])]]],([tag,who])=>{
+    pt.tag=tag;if(who&&!NO_PLAYER.includes(tag))pt.who=who;else delete pt.who;changed()});
+}
+
+/* ---------- 球员统计 ---------- */
+function report(m,which){
+  const pts=(which==='all'?m.sets:[m.sets[which]]).flatMap(x=>x.points);
+  const row=(name,list)=>{
+    const n=tag=>list.filter(p=>p.tag===tag).length, g=GAIN.map(n), l=LOSS.map(n), sum=a=>a.reduce((x,y)=>x+y,0);
+    return [name,...g,sum(g),...l,sum(l),sum(g)-sum(l)];
+  };
+  const ids=[...new Set([...data.players.map(p=>p.id),...pts.map(p=>p.who).filter(Boolean)])].filter(id=>pts.some(p=>p.who===id));
+  const rows=ids.map(id=>{const p=data.players.find(x=>x.id===id);return row(p?`${p.num} ${p.name}`:'（已删除）',pts.filter(x=>x.who===id))});
+  rows.sort((a,b)=>b[GAIN.length+1]-a[GAIN.length+1]);
+  const loose=pts.filter(p=>p.tag&&!NO_PLAYER.includes(p.tag)&&!p.who);
+  if(loose.length)rows.push(row('没选球员',loose));
+  rows.push(row('全队合计',pts.filter(p=>p.tag&&!NO_PLAYER.includes(p.tag))));
+  const head=['球员',...GAIN.map(tagName),'得分合计',...LOSS.map(tagName),'失误合计','净值'];
+  return {head,rows,us:pts.filter(p=>p.w==='us').length,them:pts.filter(p=>p.w==='them').length,
+    oppErr:pts.filter(p=>p.tag==='对方失误').length,oppAtk:pts.filter(p=>p.tag==='对方进攻').length,untagged:pts.filter(p=>!p.tag).length};
+}
+function showReport(m){
+  let which='all';
+  const d=h('dialog',{className:'report'});
+  const draw=()=>{
+    d.textContent='';const r=report(m,which),tm=data.team;
+    const chips=h('div',{className:'row'},btn('整场',()=>{which='all';draw()},which==='all'?'on':''));
+    m.sets.forEach((x,i)=>chips.append(btn(`第${i+1}局`,()=>{which=i;draw()},which===i?'on':'')));
+    const table=h('table'),tr=(cells,tag,cls='')=>{const e=h('tr',{className:cls});cells.forEach((c,i)=>e.append(h(tag,{textContent:c,className:i>0&&i<=GAIN.length+1?'g':i>GAIN.length+1&&i<cells.length-1?'b':''})));table.append(e)};
+    tr(r.head,'th');r.rows.forEach((x,i)=>tr(x,'td',i===r.rows.length-1?'total':''));
+    d.append(h('div',{className:'head'},h('strong',{textContent:`${tm} vs ${m.opp||'对手'} · ${m.date}`}),btn('关闭',()=>d.close())),chips,
+      h('div',{},`我方总得分 ${r.us}（其中对方失误 ${r.oppErr} 分） · 对方总得分 ${r.them}（其中对方进攻 ${r.oppAtk} 分）`),
+      h('div',{style:'overflow-x:auto'},table));
+    if(r.untagged)d.append(h('div',{className:'bad',textContent:`有 ${r.untagged} 分还没记原因，没有算进表里。可在「分析」页点那一分补记。`}));
+    d.append(btn('导出统计 CSV',()=>download(`stats-${m.date}.csv`,toCsv([r.head,...r.rows,[],['对方失误',r.oppErr],['对方进攻',r.oppAtk],['未记录',r.untagged]]))));
+  };
+  draw();document.body.append(d);d.onclose=()=>d.remove();d.showModal();
+}
 function newTeam(){ask('新队伍',[['队名','']],([name])=>{
   const tm=freshTeam(name.trim()||'新队伍');root.teams.push(tm);changed(false);location.hash='team-'+tm.id})}
 
@@ -336,14 +385,12 @@ function renderStats(box,m){
   for(const [side,label] of [['us','得分方式'],['them','失分原因']]){
     const count={};s.log.filter(p=>p.w===side&&p.tag).forEach(p=>count[p.tag]=(count[p.tag]||0)+1);
     const list=Object.entries(count).sort((a,b)=>b[1]-a[1]);
-    if(list.length)box.append(h('div',{},h('span',{className:'mute',textContent:label+'：'}),list.map(([k,v])=>`${k} ${v}`).join('，')));
+    if(list.length)box.append(h('div',{},h('span',{className:'mute',textContent:label+'：'}),list.map(([k,v])=>`${tagName(k)} ${v}`).join('，')));
   }
-  const who={};s.log.filter(p=>p.who).forEach(p=>{who[p.who]??={us:0,them:0};who[p.who][p.w]++});
-  Object.entries(who).sort((a,b)=>b[1].us-a[1].us).forEach(([id,c])=>{const p=data.players.find(x=>x.id===id);
-    box.append(h('div',{},`${p?p.num+' '+p.name:'（已删除）'}：`,h('span',{className:'good',textContent:`得分 ${c.us} `}),h('span',{className:'bad',textContent:`失误 ${c.them}`})))});
-  box.append(h('span',{className:'mute',textContent:'每一分（最新在上）'}));
-  [...s.log].reverse().forEach(p=>box.append(h('div',{className:'log'},h('span',{className:'mute',textContent:'#'+p.n}),h('b',{textContent:`${p.us}:${p.them}`}),
-    h('span',{className:p.w==='us'?'good':'bad',textContent:p.tag||(p.w==='us'?'得分':'失分')}),h('span',{className:'mute',textContent:`轮转${p.rot}·${p.serve==='us'?'我发':'对发'}`}))));
+  box.append(btn('球员统计表',()=>showReport(m),'on'));
+  box.append(h('span',{className:'mute',textContent:'每一分（最新在上，点一下可修改）'}));
+  [...s.log].reverse().forEach(p=>box.append(h('button',{className:'log',disabled:!canEdit,onclick:()=>editPoint(p.src)},h('span',{className:'mute',textContent:'#'+p.n}),h('b',{textContent:`${p.us}:${p.them}`}),
+    h('span',{className:p.w==='us'?'good':'bad',textContent:p.tag?tagName(p.tag):(p.w==='us'?'得分':'失分')}),h('span',{className:'mute',textContent:`轮转${p.rot}·${p.serve==='us'?'我发':'对发'}`}))));
 }
 function renderPanel(){
   const tabs=$('tabs');tabs.textContent='';
@@ -384,11 +431,14 @@ function renderPanel(){
   }else if(match)renderStats(box,match);
 }
 function confirmDel(b,p){confirmTap(b,()=>{data.players=data.players.filter(x=>x!==p);changed()})}
+function toCsv(rows){
+  const q=v=>{let s=String(v??'');if(/^[=+\-@]/.test(s)&&typeof v!=='number')s="'"+s;return '"'+s.replace(/"/g,'""')+'"'};
+  return '\ufeff'+rows.map(r=>r.map(q).join(',')).join('\r\n');
+}
 function csv(m){
-  const q=v=>{let s=String(v??'');if(/^[=+\-@]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'};
   const rows=[['局','第几分','我方','对方','结果','轮转','发球','原因','球员']];
-  m.sets.forEach((s,i)=>replay(s).log.forEach(p=>rows.push([i+1,p.n,p.us,p.them,p.w==='us'?'得分':'失分',p.rot,p.serve==='us'?'我方':'对方',p.tag,data.players.find(x=>x.id===p.who)?.name])));
-  return '﻿'+rows.map(r=>r.map(q).join(',')).join('\r\n');
+  m.sets.forEach((s,i)=>replay(s).log.forEach(p=>rows.push([i+1,p.n,p.us,p.them,p.w==='us'?'得分':'失分',p.rot,p.serve==='us'?'我方':'对方',p.tag?tagName(p.tag):'',data.players.find(x=>x.id===p.who)?.name])));
+  return toCsv(rows);
 }
 function download(name,body){const a=h('a',{href:URL.createObjectURL(new Blob([body])),download:name});a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
   navigator.clipboard?.writeText(body).catch(()=>{})}
@@ -422,7 +472,7 @@ function render(){
   $('home').hidden=!home;$('board').hidden=home;$('back').hidden=home;$('rename').hidden=home;$('backup').hidden=$('restore').hidden=!home;
   $('team').textContent=home?'战术板':match?`${data.team} vs ${match.opp||'对手'}`:data.team;
   $('rename').disabled=!canEdit;$('restore').disabled=!canEdit;
-  renderScore();
+  renderScore();renderQuick();
   if(home)return renderHome();
   const rots=$('rots');rots.textContent='';
   for(let r=1;r<=6;r++){
